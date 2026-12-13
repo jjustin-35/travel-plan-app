@@ -77,7 +77,7 @@ None（既有 `@dnd-kit`、React Query、LWW）
 - 與 server 以整份行程 batch 同步並處理衝突
 
 ### Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]
+- Local: [`yarn dev` → http://localhost:3000]
 - Auth / tenant / test data: QA 帳號 `justinsqa01@gmail.com`（已登入）且擁有一筆 `ready` 行程（含 ≥2 天、每天 ≥1 節點）
 
 ### E2E test cases

@@ -68,7 +68,7 @@ None
 - + 開始 onboarding
 
 ### Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]
+- Local: [`yarn dev` → http://localhost:3000]
 - Auth / tenant / test data: QA 帳號 `justinsqa01@gmail.com`（已登入）；至少 0 / 1 / 多筆行程樣本
 
 ### E2E test cases

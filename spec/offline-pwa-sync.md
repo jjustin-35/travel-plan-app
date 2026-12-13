@@ -69,7 +69,7 @@ None（`idb` + `next-pwa`；衝突策略同行程 PATCH）
 - 可安裝為 PWA（manifest）
 
 ### Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]（注意 dev 下 PWA/SW 行為可能與 prod 不同）
+- Local: [`yarn dev` → http://localhost:3000]（注意 dev 下 PWA/SW 行為可能與 prod 不同）
 - Auth / tenant / test data: QA 帳號 `justinsqa01@gmail.com`（已登入）且曾成功開啟至少一筆行程；*TBD* 是否需 `next start` 驗證 SW
 
 ### E2E test cases

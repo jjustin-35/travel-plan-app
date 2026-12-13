@@ -19,7 +19,7 @@
 
 ```bash
 # 1. 安裝依賴
-npm install
+yarn
 
 # 2. 設定環境變數
 cp .env.local.example .env.local
@@ -28,17 +28,17 @@ cp .env.local.example .env.local
 # 3. 產生 Prisma Client 並執行 DB Migration（需先在 .env.local 設定 DATABASE_URL 和 DIRECT_URL）
 # DATABASE_URL: Supabase > Project Settings > Database > Transaction mode connection string（執行時連線）
 # DIRECT_URL: Supabase > Project Settings > Database > Session mode connection string（migrate 用）
-npm run db:generate
-npm run db:migrate -- --name init
+yarn db:generate
+yarn db:migrate --name init
 
 # 4. 在 Supabase SQL Editor 執行 auth trigger 與 RLS policies
 # 複製 supabase/seed.sql 內容貼上執行
 
 # 5. 啟動開發伺服器
-npm run dev
+yarn dev
 
 # 6.（可選）非同步 AI 產生：在 .env.local 設 INNGEST_DEV=1，另開 Dev Server
-npm run inngest:dev
+yarn inngest:dev
 ```
 
 Production 由 Inngest Cloud 呼叫 `/api/inngest`。環境變數需要 `INNGEST_EVENT_KEY` 與 `INNGEST_SIGNING_KEY`。`TRIP_REDIS_STORAGE_REDIS_URL` 只用於 AI 結果快取，可以留空。

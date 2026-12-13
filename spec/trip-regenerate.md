@@ -85,7 +85,7 @@ None（Gemini regenerate context block；見 `AI_Prompt_Design.md`）。非同�
 - 完成後整份行程更新
 
 ### Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]
+- Local: [`yarn dev` → http://localhost:3000]
 - Auth / tenant / test data: QA 帳號 `justinsqa01@gmail.com`（已登入）、`ready` 行程；Gemini 可用
 
 ### E2E test cases

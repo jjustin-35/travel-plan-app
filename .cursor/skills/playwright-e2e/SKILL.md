@@ -46,7 +46,7 @@ Always present (or reuse from the spec) this structure before coding tests when 
 - [2–4 bullets, user-facing]
 
 ## Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]
+- Local: [`yarn dev` → http://localhost:3000]
 - Auth / tenant / test data: [specifics or *TBD* with questions]
 
 ## E2E test cases
@@ -72,8 +72,8 @@ If Playwright is not installed in the repo yet:
 1. Add `@playwright/test` as a dev dependency and create `playwright.config.ts`.
 2. Default `testDir`: `e2e/`.
 3. `baseURL`: `http://localhost:3000` (or `NEXT_PUBLIC_APP_URL`).
-4. Prefer `webServer` in config to run `npm run dev` for local runs when appropriate.
-5. Add npm scripts, e.g. `test:e2e` → `playwright test`, `test:e2e:ui` → `playwright test --ui`.
+4. Prefer `webServer` in config to run `yarn dev` for local runs when appropriate.
+5. Add scripts in package.json, e.g. `test:e2e` → `playwright test`, `test:e2e:ui` → `playwright test --ui`.
 6. Install browsers with `npx playwright install` when needed.
 
 Match existing repo conventions if a Playwright setup already exists; do not duplicate config.

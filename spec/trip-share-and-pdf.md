@@ -73,7 +73,7 @@
 - 匯出行程 PDF
 
 ### Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]
+- Local: [`yarn dev` → http://localhost:3000]
 - Auth / tenant / test data: QA 帳號 `justinsqa01@gmail.com`（擁有者）+ 一筆 ready 行程；無登入的第二瀏覽器/隱私視窗
 
 ### E2E test cases

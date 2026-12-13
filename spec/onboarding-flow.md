@@ -70,7 +70,7 @@ None（Zustand client state）
 - 摘要確認後觸發 AI 建立行程
 
 ### Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]
+- Local: [`yarn dev` → http://localhost:3000]
 - Auth / tenant / test data: QA 帳號 `justinsqa01@gmail.com`（已登入）；AI/DB 可用（或 mock）
 
 ### E2E test cases

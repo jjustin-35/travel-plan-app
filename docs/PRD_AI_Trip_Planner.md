@@ -95,8 +95,8 @@ WORKDIR /app
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json yarn.lock ./
+RUN yarn install --frozen-lockfile
 COPY prisma ./prisma
 COPY src ./src
 COPY worker ./worker
@@ -107,7 +107,7 @@ CMD ["npx", "tsx", "--tsconfig", "worker/tsconfig.json", "worker/index.ts"]
 ```
 
 - Daemon 僅在 **production** 部署啟動（Public Beta 不支援 preview）
-- 本機：`npm run worker` / `npm run worker:dev`；或 `docker build -f Dockerfile.worker -t bullmq-worker .` 後以 `--env-file .env.local` 執行
+- 本機：`yarn worker` / `yarn worker:dev`；或 `docker build -f Dockerfile.worker -t bullmq-worker .` 後以 `--env-file .env.local` 執行
 - `SIGTERM`：worker 關閉 BullMQ connection 與 Prisma 後退出；grace period 60s 對應 AI job 10–30s
 
 選型理由：

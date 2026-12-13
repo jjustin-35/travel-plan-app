@@ -69,7 +69,7 @@ None（沿用 Supabase Auth + `@supabase/ssr`）
 - 未登入無法使用 onboarding / 行程編輯等受保護流程
 
 ### Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]
+- Local: [`yarn dev` → http://localhost:3000]
 - Auth / tenant / test data: Supabase Google OAuth 已設定；QA 帳號 `justinsqa01@gmail.com`
 
 ### E2E test cases

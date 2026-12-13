@@ -58,7 +58,7 @@ None.
 - `@google/genai`（Gemini）取代 PRD 的 Claude
 - Inngest（`inngest` / `inngest/next`）取代 BullMQ。事件 `trip/generate.requested`。serve 於 `src/app/api/inngest/route.ts`，`maxDuration = 60`
 - Redis 只做 AI 結果快取，不再當 queue broker。Production：Upstash；本機可選 Docker Redis 或 Upstash。URL 空則快取 no-op
-- 無 Inngest 設定時保留同步 Gemini 路徑，不需要 Dev Server 也能 `npm run dev`
+- 無 Inngest 設定時保留同步 Gemini 路徑，不需要 Dev Server 也能 `yarn dev`
 
 ## Implementation
 
@@ -138,7 +138,7 @@ None.
 - Production：Vercel 部署 Next.js；Inngest Cloud 呼叫 `/api/inngest`；Upstash Redis 僅快取
 
 ### Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]
+- Local: [`yarn dev` → http://localhost:3000]
 - Local async: `INNGEST_DEV=1`，另開 `npx inngest-cli@latest dev` 指到 `http://localhost:3000/api/inngest`
 - Production: Vercel env 含 `INNGEST_EVENT_KEY`、`INNGEST_SIGNING_KEY`、`DATABASE_URL`、`GEMINI_API_KEY`；要快取再加 `TRIP_REDIS_STORAGE_REDIS_URL`
 - Auth / tenant / test data: QA 帳號 `justinsqa01@gmail.com`（已登入）；有效 `GEMINI_API_KEY`；*TBD* E2E 是否允許打真實 Gemini 或需 fixture

@@ -69,7 +69,7 @@ None（Gemini + 既有 Zod；獨立 prompt 見 `AI_Prompt_Design.md`）
 - 可取消不變更
 
 ### Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]
+- Local: [`yarn dev` → http://localhost:3000]
 - Auth / tenant / test data: QA 帳號 `justinsqa01@gmail.com`（已登入）、`ready` 行程；有效 Gemini key（或 mock API）
 
 ### E2E test cases

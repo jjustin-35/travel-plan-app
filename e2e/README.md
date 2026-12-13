@@ -7,7 +7,7 @@ Authenticated cases need a saved browser session (Google OAuth cannot be automat
 Google often blocks Playwright’s **bundled Chromium** as an “unsafe browser”. Auth setup therefore launches your installed **Google Chrome** (`channel: "chrome"`).
 
 1. Install [Google Chrome](https://www.google.com/chrome/) if needed.
-2. Start the app: `npm run dev` (optional; Playwright can start it via `webServer`).
+2. Start the app: `yarn dev` (optional; Playwright can start it via `webServer`).
 3. Run interactive auth setup:
 
 ```bash
@@ -26,8 +26,8 @@ If Google still blocks login:
 ## Run
 
 ```bash
-npm run test:e2e
-npm run test:e2e:ui
+yarn test:e2e
+yarn test:e2e:ui
 ```
 
-`webServer` starts `npm run dev` when nothing is already listening on `http://localhost:3000`.
+`webServer` starts `yarn dev` when nothing is already listening on `http://localhost:3000`.

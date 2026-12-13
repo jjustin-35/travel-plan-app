@@ -76,7 +76,7 @@ Done when existing and new unit tests pass.
 
 Run the spec's E2E test cases on localhost using the browser tools available in the session (navigate, snapshot, interact, screenshot as needed).
 
-Base URL: `NEXT_PUBLIC_APP_URL` from `.env.local`, or `http://localhost:3000` if unset. Start the app with `npm run dev` if it is not already running.
+Base URL: `NEXT_PUBLIC_APP_URL` from `.env.local`, or `http://localhost:3000` if unset. Start the app with `yarn dev` if it is not already running.
 
 For automated Playwright coverage, read and follow `.cursor/skills/playwright-e2e/SKILL.md` (after the cases pass or when the user asks for automation).
 
@@ -141,7 +141,7 @@ Component paths, props, and main behaviors for the unit tests.
 - [2–4 bullets, user-facing]
 
 ### Prerequisites
-- Local: [`npm run dev` → http://localhost:3000]
+- Local: [`yarn dev` → http://localhost:3000]
 - Auth / tenant / test data: [specifics or *TBD* with questions for QA/PM/backend]
 
 ### E2E test cases
