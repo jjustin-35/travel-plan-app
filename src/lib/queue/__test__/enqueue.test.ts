@@ -3,10 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { enqueueTripGeneration } from "@/lib/queue/enqueue";
 import { validTripInput } from "@/__test__/fixtures";
 
+const send = vi.fn();
 const add = vi.fn();
 const jobCreate = vi.fn();
 const jobUpdate = vi.fn();
 const tripUpdate = vi.fn();
+
+vi.mock("@/lib/inngest/client", () => ({
+  inngest: {
+    send: (...args: unknown[]) => send(...args),
+  },
+}));
 
 vi.mock("@/lib/queue/queue", () => ({
   getTripQueue: () => ({ add }),
@@ -27,44 +34,56 @@ vi.mock("@/lib/db/prisma", () => ({
 describe("enqueueTripGeneration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    jobCreate.mockResolvedValue({ id: "job-1" });
+    jobCreate.mockImplementation(async (args: { data: { id: string } }) => ({
+      id: args.data.id,
+    }));
+    send.mockResolvedValue(undefined);
     add.mockResolvedValue(undefined);
   });
 
-  it("enqueues a generation job and skips cache when asked", async () => {
+  it("sends an Inngest event and skips cache when asked", async () => {
     const jobId = await enqueueTripGeneration("trip-1", "user-1", validTripInput, {
       bypassCache: true,
     });
 
-    expect(jobId).toBe("job-1");
-    expect(add).toHaveBeenCalledWith(
-      "generate-trip",
-      expect.objectContaining({
-        tripId: "trip-1",
-        userId: "user-1",
-        input: validTripInput,
-        bypassCache: true,
-      }),
-      expect.objectContaining({ jobId: expect.any(String) })
+    expect(jobId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
     );
-    const payload = add.mock.calls[0][1] as { idempotencyKey: string };
-    expect(add.mock.calls[0][2]).toEqual({ jobId: payload.idempotencyKey });
+    expect(add).not.toHaveBeenCalled();
+    expect(jobCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ id: jobId }),
+      })
+    );
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: jobId,
+        name: "trip/generate.requested",
+        data: expect.objectContaining({
+          tripId: "trip-1",
+          userId: "user-1",
+          input: validTripInput,
+          jobId,
+          bypassCache: true,
+        }),
+      })
+    );
   });
 
-  it("marks the trip and job failed when the queue rejects", async () => {
-    add.mockRejectedValue(new Error("redis down"));
+  it("marks the trip and job failed when the send rejects", async () => {
+    send.mockRejectedValue(new Error("inngest down"));
 
     await expect(
       enqueueTripGeneration("trip-1", "user-1", validTripInput)
-    ).rejects.toThrow("redis down");
+    ).rejects.toThrow("inngest down");
 
     expect(tripUpdate).toHaveBeenCalledWith({
       where: { id: "trip-1" },
       data: { status: "failed" },
     });
     expect(jobUpdate).toHaveBeenCalledWith({
-      where: { id: "job-1" },
-      data: { status: "failed", errorMessage: "redis down" },
+      where: { id: expect.any(String) },
+      data: { status: "failed", errorMessage: "inngest down" },
     });
   });
 });

@@ -1,9 +1,13 @@
 import { randomUUID } from "crypto";
 
 import { prisma } from "@/lib/db/prisma";
-import { getTripQueue, type TripGenerationJobData } from "@/lib/queue/queue";
+import { inngest } from "@/lib/inngest/client";
+import {
+  TRIP_GENERATION_EVENT,
+  type TripGenerationEventData,
+} from "@/lib/inngest/events";
 
-type TripGenerationInput = TripGenerationJobData["input"];
+type TripGenerationInput = TripGenerationEventData["input"];
 
 export async function enqueueTripGeneration(
   tripId: string,
@@ -11,33 +15,33 @@ export async function enqueueTripGeneration(
   input: TripGenerationInput,
   options?: { bypassCache?: boolean }
 ): Promise<string> {
-  const idempotencyKey = randomUUID();
-  let jobId: string | undefined;
+  const jobId = randomUUID();
+  let jobCreated = false;
 
   try {
-    const job = await prisma.aIGenerationJob.create({
+    await prisma.aIGenerationJob.create({
       data: {
+        id: jobId,
         tripId,
         userId,
-        idempotencyKey,
         status: "pending",
         promptInput: JSON.parse(JSON.stringify(input)),
       },
     });
-    jobId = job.id;
+    jobCreated = true;
 
-    await getTripQueue().add(
-      "generate-trip",
-      {
+    await inngest.send({
+      id: jobId,
+      name: TRIP_GENERATION_EVENT,
+      data: {
         tripId,
         userId,
         input,
-        idempotencyKey,
+        jobId,
         bypassCache: options?.bypassCache,
       },
-      { jobId: idempotencyKey }
-    );
-    return job.id;
+    });
+    return jobId;
   } catch (err) {
     const errorMessage =
       err instanceof Error ? err.message : "Failed to enqueue generation job";
@@ -45,7 +49,7 @@ export async function enqueueTripGeneration(
       where: { id: tripId },
       data: { status: "failed" },
     });
-    if (jobId) {
+    if (jobCreated) {
       await prisma.aIGenerationJob.update({
         where: { id: jobId },
         data: { status: "failed", errorMessage },

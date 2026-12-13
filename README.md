@@ -9,10 +9,12 @@
 - **Auth**: Supabase Auth (Google OAuth)
 - **DB**: Supabase PostgreSQL + Prisma v7 (`@prisma/adapter-pg`)
 - **AI**: Google Gemini (`@google/genai`)
-- **Queue**: BullMQ + Redis（production: Upstash；worker: Vercel Daemon）
+- **Queue**: Inngest（本機 Dev Server 或 Inngest Cloud；未設定時 API 同步產生）
+- **Cache**: Redis（可選，Upstash 或本機；只快取 AI 結果）
 - **State**: React Query + Zustand
 - **PWA**: next-pwa + IndexedDB
-- **Deploy**: Vercel（Next.js + `bullmq-worker` Daemon via `Dockerfile.worker`）
+- **Deploy**: Vercel（Next.js）+ Inngest Cloud 呼叫 `/api/inngest`
+
 ## 快速開始
 
 ```bash
@@ -35,16 +37,11 @@ npm run db:migrate -- --name init
 # 5. 啟動開發伺服器
 npm run dev
 
-# 6.（可選）非同步 AI 產生：設定 REDIS_URL 後另開 worker
-npm run worker
+# 6.（可選）非同步 AI 產生：在 .env.local 設 INNGEST_DEV=1，另開 Dev Server
+npm run inngest:dev
 ```
 
-Production 的 BullMQ worker 由 Vercel Daemon（`vercel.json` → `daemons.bullmq-worker`）以 `Dockerfile.worker` 部署；本機可用 Docker 驗證映像：
-
-```bash
-docker build -f Dockerfile.worker -t bullmq-worker .
-docker run --env-file .env.local bullmq-worker
-```
+Production 由 Inngest Cloud 呼叫 `/api/inngest`。環境變數需要 `INNGEST_EVENT_KEY` 與 `INNGEST_SIGNING_KEY`。`TRIP_REDIS_STORAGE_REDIS_URL` 只用於 AI 結果快取，可以留空。
 
 ## 開發文件
 

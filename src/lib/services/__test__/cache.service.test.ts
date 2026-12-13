@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   buildCacheKey,
   getCachedTrip,
@@ -11,13 +11,18 @@ const mockRedis = {
   set: vi.fn(),
 };
 
-vi.mock("@/lib/queue/queue", () => ({
+vi.mock("@/lib/redis", () => ({
   getRedisConnection: () => mockRedis,
 }));
 
 describe("cache.service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("TRIP_REDIS_STORAGE_REDIS_URL", "redis://localhost:6379");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   describe("buildCacheKey", () => {
@@ -81,6 +86,18 @@ describe("cache.service", () => {
         "EX",
         600
       );
+    });
+  });
+
+  describe("when Redis is not configured", () => {
+    it("does not touch redis", async () => {
+      vi.stubEnv("TRIP_REDIS_STORAGE_REDIS_URL", "");
+
+      await expect(getCachedTrip("missing")).resolves.toBeNull();
+      await setCachedTrip("missing", validTripResponse);
+
+      expect(mockRedis.get).not.toHaveBeenCalled();
+      expect(mockRedis.set).not.toHaveBeenCalled();
     });
   });
 });

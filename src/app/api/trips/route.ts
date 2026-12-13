@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ZodError } from "zod";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
 import { getTripsByUser } from "@/lib/db/trip.repository";
-import { TripInputSchema } from "@/lib/schemas/trip.schema";
-import { ZodError } from "zod";
 import { prisma } from "@/lib/db/prisma";
-
-const BULLMQ_ENABLED = process.env.TRIP_REDIS_STORAGE_REDIS_URL !== undefined && process.env.TRIP_REDIS_STORAGE_REDIS_URL !== "";
+import { isAsyncGenerationEnabled } from "@/lib/inngest/mode";
+import { TripInputSchema } from "@/lib/schemas/trip.schema";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -36,7 +35,7 @@ export async function POST(request: NextRequest) {
     throw err;
   }
 
-  if (BULLMQ_ENABLED) {
+  if (isAsyncGenerationEnabled()) {
     const trip = await prisma.trip.create({
       data: {
         userId: user.id,
@@ -62,7 +61,7 @@ export async function POST(request: NextRequest) {
       );
     }
   } else {
-    // Sync path (no Redis): call Gemini directly
+    // Sync path (Inngest not configured): call Gemini directly
     const { createTrip } = await import("@/lib/services/trip.service");
     const { AIRateLimitError, AIValidationError } = await import("@/lib/services/ai-generation.service");
     try {

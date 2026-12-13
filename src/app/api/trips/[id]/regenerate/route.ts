@@ -3,11 +3,10 @@ import { ZodError } from "zod";
 import { getCurrentUser } from "@/lib/auth/get-current-user";
 import { getTripById } from "@/lib/db/trip.repository";
 import { prisma } from "@/lib/db/prisma";
+import { isAsyncGenerationEnabled } from "@/lib/inngest/mode";
 import { TripInputSchema } from "@/lib/schemas/trip.schema";
 
 type RouteParams = { params: Promise<{ id: string }> };
-
-const BULLMQ_ENABLED = process.env.REDIS_URL !== undefined && process.env.REDIS_URL !== "";
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   const { id } = await params;
@@ -49,7 +48,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     data: { status: "generating" },
   });
 
-  if (BULLMQ_ENABLED) {
+  if (isAsyncGenerationEnabled()) {
     try {
       const { enqueueTripGeneration } = await import("@/lib/queue/enqueue");
       const jobId = await enqueueTripGeneration(id, user.id, input, { bypassCache: true });
