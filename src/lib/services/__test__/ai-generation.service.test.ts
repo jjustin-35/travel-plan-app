@@ -79,6 +79,57 @@ describe("ai-generation.service", () => {
         AIRateLimitError
       );
     });
+
+    it("calls Gemini with a larger output budget and thinking disabled", async () => {
+      mockGenerate.mockResolvedValue({
+        text: JSON.stringify(validTripResponse),
+      });
+
+      await generateTrip(validTripInput);
+
+      expect(mockGenerate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            responseMimeType: "application/json",
+            maxOutputTokens: 32768,
+            thinkingConfig: { thinkingBudget: 0 },
+          }),
+        })
+      );
+    });
+
+    it("retries truncated output without format correction then succeeds", async () => {
+      const truncatedJson = '{"trip":{"title":"東京","days":[{"events":[{"lat":35.';
+      mockGenerate
+        .mockResolvedValueOnce({
+          text: truncatedJson,
+          candidates: [{ finishReason: "MAX_TOKENS" }],
+        })
+        .mockResolvedValueOnce({
+          text: JSON.stringify(validTripResponse),
+        });
+
+      const result = await generateTrip(validTripInput);
+      expect(result).toEqual(validTripResponse);
+      expect(mockGenerate).toHaveBeenCalledTimes(2);
+
+      const retryPrompt = mockGenerate.mock.calls[1][0].contents as string;
+      expect(retryPrompt).toContain("Previous Output Truncated");
+      expect(retryPrompt).not.toContain("Format Correction Required");
+      expect(retryPrompt).not.toContain(truncatedJson);
+    });
+
+    it("throws AIValidationError after truncated retries are exhausted", async () => {
+      mockGenerate.mockResolvedValue({
+        text: '{"trip":{"title":"東京","days":[{"events":[{"lat":35.',
+        candidates: [{ finishReason: "MAX_TOKENS" }],
+      });
+
+      await expect(generateTrip(validTripInput)).rejects.toThrow(
+        /MAX_TOKENS/
+      );
+      expect(mockGenerate).toHaveBeenCalledTimes(3);
+    });
   });
 
   describe("generateAlternatives", () => {
@@ -110,6 +161,30 @@ describe("ai-generation.service", () => {
       await expect(
         generateAlternatives(validTripEvent, [], "2026-04-01")
       ).rejects.toBeInstanceOf(AIValidationError);
+    });
+
+    it("retries truncated alternatives without format correction then succeeds", async () => {
+      const truncatedJson = '[{"id":"partial","lat":35.';
+      mockGenerate
+        .mockResolvedValueOnce({
+          text: truncatedJson,
+          candidates: [{ finishReason: "MAX_TOKENS" }],
+        })
+        .mockResolvedValueOnce({
+          text: JSON.stringify(alternatives),
+        });
+
+      const result = await generateAlternatives(
+        validTripEvent,
+        [],
+        "2026-04-01"
+      );
+      expect(result).toHaveLength(3);
+
+      const retryPrompt = mockGenerate.mock.calls[1][0].contents as string;
+      expect(retryPrompt).toContain("Previous Output Truncated");
+      expect(retryPrompt).not.toContain("Format Correction Required");
+      expect(retryPrompt).not.toContain(truncatedJson);
     });
   });
 });

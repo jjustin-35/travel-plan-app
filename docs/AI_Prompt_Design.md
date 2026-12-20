@@ -16,6 +16,7 @@
 | 完全重新產生 | 無（只帶使用者問卷輸入） |
 | 局部修改（regenerate） | 帶入當前完整行程 JSON + 使用者備註 |
 | JSON 格式修正（內部重試） | 帶入上一次 AI 回應 + Zod 錯誤訊息 |
+| 輸出截斷（內部重試） | 不帶入半截回應，只要求從頭重出完整 JSON |
 
 ---
 
@@ -198,6 +199,22 @@ Validation errors:
 
 ---
 
+## Context Block：輸出截斷（內部重試）
+
+當 Gemini `finishReason` 為 `MAX_TOKENS` 時使用。截斷後的 JSON 不完整，不適合 format correction。
+
+附加在 Base Prompt 結尾：
+
+```
+## Previous Output Truncated
+Your previous response was cut off before the JSON was complete because it reached the output token limit.
+Return the complete JSON again from the beginning.
+Do not continue from a partial response.
+Ensure the output is valid JSON with no markdown or extra text.
+```
+
+---
+
 ## Prompt 組裝邏輯（TypeScript 參考）
 
 ```typescript
@@ -212,6 +229,10 @@ function buildPrompt(input: TripInput, attempt: number, context?: PromptContext)
 
   if (context?.type === 'format_correction') {
     return base + buildFormatCorrectionContext(context.previousResponse, context.zodErrors)
+  }
+
+  if (context?.type === 'truncation_retry') {
+    return base + buildTruncationRetryContext()
   }
 
   return base

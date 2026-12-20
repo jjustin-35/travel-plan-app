@@ -9,6 +9,7 @@
 - 節點選單「換一個」→ loading → `POST /api/trips/:id/events/:eventId/alternatives`
 - AI 回傳恰好 3 個同 category 備選（獨立 alternatives prompt；帶 surrounding events）
 - Zod `AlternativeEventsSchema`（length 3）；失敗內部重試後仍失敗則對使用者顯示錯誤
+- 與行程產生共用 Gemini 呼叫設定：`maxOutputTokens: 32768`，`gemini-2.5-flash` 關閉 thinking；`MAX_TOKENS` 截斷時走 truncation retry，不把半截 JSON 貼回 prompt
 - UI 展開 3 張備選卡；選一張覆蓋原節點並觸發 batch PATCH；可取消保留原節點
 - 備選狀態存在 Zustand `useAlternativesStore`，不寫入 DB 直到使用者確認
 

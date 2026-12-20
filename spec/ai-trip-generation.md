@@ -9,6 +9,9 @@
 - 後端以英文 prompt、要求繁中內容，產生符合 Zod schema 的行程 JSON（每天約 3–8 節點）
 - AI 模型為 Google Gemini（`GEMINI_API_KEY` / `GEMINI_MODEL`）；**不以 PRD 的 Claude 為準**
 - Zod 驗證失敗時 service 內部重試（format correction）；rate limit 交外層重試/錯誤
+- Gemini 呼叫使用 `responseMimeType: application/json`、`maxOutputTokens: 32768`；模型名稱含 `gemini-2.5-flash` 時設 `thinkingConfig.thinkingBudget: 0`，避免思考 token 佔用輸出額度導致 JSON 被截斷
+- `finishReason` 為 `MAX_TOKENS` 時視為輸出截斷：內部重試改走 truncation retry，只要求從頭重出完整 JSON，不把半截回應貼回 prompt；Zod / JSON 語法錯誤仍走 format correction
+- 截斷重試與格式修正共用最多 3 次內部嘗試；用完仍失敗則丟 `AIValidationError`
 - 非同步閘門 `isAsyncGenerationEnabled()`：`INNGEST_EVENT_KEY` 有值，或 `INNGEST_DEV=1` 時，送 Inngest 事件 `trip/generate.requested`，回傳 `202` + DB `jobId`；trip `status=generating` → function 內 job `processing` → 寫入後 `ready` / job `done`，最終失敗為 `failed`
 - `INNGEST_EVENT_KEY` 與 `INNGEST_DEV` 都空：同步呼叫 Gemini，`201` 回傳完整 trip
 - 可選 Redis cache（與佇列分開）：`TRIP_REDIS_STORAGE_REDIS_URL` 有值時，相同 user + structured input hash、TTL 600 秒命中則不重打 AI；URL 空時 get 回 `null`、set 為 no-op，不連 `localhost:6379`
@@ -30,6 +33,7 @@
 - **沒有 Redis 仍走 Inngest。** URL 空、Inngest 有開。Expected: 略過快取，仍非同步產生。In scope.
 - **Rate limit。** Gemini 丟 `AIRateLimitError`。Expected: Inngest 重試；三次執行都失敗後 `onFailure` 標 failed。In scope.
 - **驗證失敗。** 內部 Zod 重試用完丟 `AIValidationError`。Expected: `NonRetriableError`，不再整段重跑，job/trip failed。In scope.
+- **輸出截斷。** Gemini 回 `finishReason: MAX_TOKENS` 且 JSON 無法通過驗證。Expected: 內部以 truncation retry 重打，不附上半截 JSON；三次都截斷則 `AIValidationError`，行程 `failed`。In scope.
 - **重複事件。** 同一 `aIGenerationJob.id` 再送一次。Expected: 只執行一次。In scope.
 - **Dev Server 沒開。** `INNGEST_DEV=1` 但本機 Dev Server 沒在聽。Expected: send 失敗，trip/job failed。In scope.
 - **產生中重新載入。** trip 仍是 `generating` 時重新開啟行程頁。Expected: LoadingAnimation；完成後靠 Realtime 或 `GET /api/jobs/:id` 更新。In scope.
@@ -116,7 +120,7 @@ None.
 
 ### Unit test
 
-- `generateTrip` success / validation retry / rate-limit error
+- `generateTrip` success / validation retry / rate-limit error / `MAX_TOKENS` truncation retry without format correction
 - Cache get/set key hashing；URL 空時不碰 Redis
 - `isAsyncGenerationEnabled`：只有 event key、只有 `INNGEST_DEV`、兩者皆空
 - `enqueueTripGeneration` 送 `trip/generate.requested`、event id 為 job id、帶 `bypassCache`；send 失敗標 trip/job failed
@@ -162,5 +166,6 @@ None.
 
 ### Negative / edge cases (optional)
 - AI 驗證連續失敗：行程 `failed`，Inngest 不整段重跑
+- AI 輸出被 `MAX_TOKENS` 截斷：內部重試不走 format correction；耗盡後行程 `failed`
 - Rate limit：Inngest 重試；耗盡後行程 `failed`
 - Dev Server 沒開：建立失敗，行程標 failed

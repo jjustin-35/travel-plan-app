@@ -9,6 +9,8 @@ import {
 } from "@/lib/schemas/trip.schema";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+const MAX_OUTPUT_TOKENS = 32768;
+const TRUNCATED_RESPONSE_ERROR = "AI response truncated (MAX_TOKENS)";
 
 let client: GoogleGenAI | null = null;
 
@@ -110,6 +112,12 @@ Validation errors:
 - Return the complete corrected JSON object.
 - Ensure the output is valid JSON with no markdown or extra text.`;
 
+const TRUNCATION_RETRY_TEMPLATE = `## Previous Output Truncated
+Your previous response was cut off before the JSON was complete because it reached the output token limit.
+Return the complete JSON again from the beginning.
+Do not continue from a partial response.
+Ensure the output is valid JSON with no markdown or extra text.`;
+
 const ALTERNATIVES_PROMPT_TEMPLATE = `You are an expert travel planner. A traveler wants 3 alternative options for one event in their itinerary.
 
 Event to replace:
@@ -162,22 +170,45 @@ function buildFormatCorrectionContext(
   );
 }
 
-async function callGemini(prompt: string): Promise<string> {
+function buildTruncationRetryContext(): string {
+  return "\n\n" + TRUNCATION_RETRY_TEMPLATE;
+}
+
+function canDisableThinking(model: string): boolean {
+  return model.toLowerCase().includes("gemini-2.5-flash");
+}
+
+function parseJsonPayload(raw: string): unknown {
+  const cleaned = raw.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
+  return JSON.parse(cleaned);
+}
+
+type GeminiCallResult = {
+  text: string;
+  truncated: boolean;
+};
+
+async function callGemini(prompt: string): Promise<GeminiCallResult> {
   try {
     const response = await getClient().models.generateContent({
       model: GEMINI_MODEL,
       contents: prompt,
       config: {
         responseMimeType: "application/json",
-        maxOutputTokens: 8192,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        ...(canDisableThinking(GEMINI_MODEL)
+          ? { thinkingConfig: { thinkingBudget: 0 } }
+          : {}),
       },
     });
 
-    const text = response.text;
-    if (!text) {
+    const finishReason = response.candidates?.[0]?.finishReason;
+    const truncated = finishReason === "MAX_TOKENS";
+    const text = response.text ?? "";
+    if (!text && !truncated) {
       throw new Error("Empty response from Gemini");
     }
-    return text;
+    return { text, truncated };
   } catch (err: unknown) {
     const error = err as { status?: number; code?: number; message?: string };
     const status = error.status ?? error.code;
@@ -195,29 +226,44 @@ export async function generateTrip(input: TripInput): Promise<TripResponse> {
   const MAX_INTERNAL_RETRIES = 2;
   let previousResponse = "";
   let lastErrorMessage: string | undefined;
+  let lastFailureWasTruncation = false;
 
   for (let attempt = 0; attempt <= MAX_INTERNAL_RETRIES; attempt++) {
     let prompt = buildBasePrompt(input);
 
-    if (attempt > 0 && previousResponse) {
-      const correctionMessage =
-        lastErrorMessage ??
-        "Previous response failed JSON schema validation.";
-      prompt += buildFormatCorrectionContext(previousResponse, correctionMessage);
+    if (attempt > 0) {
+      if (lastFailureWasTruncation) {
+        prompt += buildTruncationRetryContext();
+      } else if (previousResponse) {
+        const correctionMessage =
+          lastErrorMessage ??
+          "Previous response failed JSON schema validation.";
+        prompt += buildFormatCorrectionContext(
+          previousResponse,
+          correctionMessage
+        );
+      }
     }
 
-    const raw = await callGemini(prompt);
+    const { text: raw, truncated } = await callGemini(prompt);
     previousResponse = raw;
 
     try {
-      const cleaned = raw.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
-      const parsed = JSON.parse(cleaned);
+      if (!raw) {
+        throw new SyntaxError(TRUNCATED_RESPONSE_ERROR);
+      }
+      const parsed = parseJsonPayload(raw);
       return TripResponseSchema.parse(parsed);
     } catch (err) {
-      const isRetryable = err instanceof ZodError || err instanceof SyntaxError;
+      const isRetryable =
+        truncated || err instanceof ZodError || err instanceof SyntaxError;
       if (isRetryable) {
-        lastErrorMessage =
-          err instanceof Error ? err.message : "Invalid JSON response";
+        lastFailureWasTruncation = truncated;
+        lastErrorMessage = truncated
+          ? TRUNCATED_RESPONSE_ERROR
+          : err instanceof Error
+            ? err.message
+            : "Invalid JSON response";
         if (attempt === MAX_INTERNAL_RETRIES) {
           throw new AIValidationError(
             `AI returned invalid format after ${MAX_INTERNAL_RETRIES + 1} attempts: ${lastErrorMessage}`
@@ -240,6 +286,7 @@ export async function generateAlternatives(
   const MAX_INTERNAL_RETRIES = 2;
   let previousResponse = "";
   let lastErrorMessage: string | undefined;
+  let lastFailureWasTruncation = false;
 
   for (let attempt = 0; attempt <= MAX_INTERNAL_RETRIES; attempt++) {
     let prompt = ALTERNATIVES_PROMPT_TEMPLATE.replace(
@@ -253,25 +300,39 @@ export async function generateAlternatives(
       )
       .replace("{{category}}", currentEvent.category);
 
-    if (attempt > 0 && previousResponse) {
-      const correctionMessage =
-        lastErrorMessage ??
-        "Previous response failed JSON schema validation.";
-      prompt += buildFormatCorrectionContext(previousResponse, correctionMessage);
+    if (attempt > 0) {
+      if (lastFailureWasTruncation) {
+        prompt += buildTruncationRetryContext();
+      } else if (previousResponse) {
+        const correctionMessage =
+          lastErrorMessage ??
+          "Previous response failed JSON schema validation.";
+        prompt += buildFormatCorrectionContext(
+          previousResponse,
+          correctionMessage
+        );
+      }
     }
 
-    const raw = await callGemini(prompt);
+    const { text: raw, truncated } = await callGemini(prompt);
     previousResponse = raw;
 
     try {
-      const cleaned = raw.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
-      const parsed = JSON.parse(cleaned);
+      if (!raw) {
+        throw new SyntaxError(TRUNCATED_RESPONSE_ERROR);
+      }
+      const parsed = parseJsonPayload(raw);
       return AlternativeEventsSchema.parse(parsed);
     } catch (err) {
-      const isRetryable = err instanceof ZodError || err instanceof SyntaxError;
+      const isRetryable =
+        truncated || err instanceof ZodError || err instanceof SyntaxError;
       if (isRetryable) {
-        lastErrorMessage =
-          err instanceof Error ? err.message : "Invalid JSON response";
+        lastFailureWasTruncation = truncated;
+        lastErrorMessage = truncated
+          ? TRUNCATED_RESPONSE_ERROR
+          : err instanceof Error
+            ? err.message
+            : "Invalid JSON response";
         if (attempt === MAX_INTERNAL_RETRIES) {
           throw new AIValidationError("Failed to generate valid alternatives");
         }
