@@ -106,7 +106,34 @@ async function generateTrip(input: JobData["input"]) {
   throw new Error("Failed to generate valid trip");
 }
 
-async function saveTripResult(tripId: string, aiResult: { trip: { title: string; days: Array<{ day: number; date: string; events: Array<{ id: string; title: string; location: string; description: string; category: string; event_time: string; duration_minutes: number; sort_order: number; lat: number; lng: number }> }> } }) {
+type AiTripResult = {
+  trip: {
+    title: string;
+    days: Array<{
+      day: number;
+      date: string;
+      events: Array<{
+        id: string;
+        title: string;
+        location: string;
+        description: string;
+        category: string;
+        event_time: string;
+        duration_minutes: number;
+        sort_order: number;
+        lat: number;
+        lng: number;
+      }>;
+    }>;
+  };
+};
+
+/** Persist itinerary and mark the generation job done in one transaction so BullMQ retries cannot wipe user edits after a successful write. */
+async function saveTripResult(
+  tripId: string,
+  idempotencyKey: string,
+  aiResult: AiTripResult
+) {
   await prisma.$transaction(async (tx) => {
     await tx.tripDay.deleteMany({ where: { tripId } });
     await tx.trip.update({
@@ -142,14 +169,28 @@ async function saveTripResult(tripId: string, aiResult: { trip: { title: string;
         })),
       });
     }
+
+    await tx.aIGenerationJob.updateMany({
+      where: { idempotencyKey },
+      data: { status: "done", completedAt: new Date() },
+    });
   });
 }
 
 const worker = new Worker<JobData>(
   "trip-generation",
   async (job) => {
-    const { tripId, userId, input } = job.data;
+    const { tripId, userId, input, idempotencyKey } = job.data;
     console.log(`[Worker] Processing job ${job.id} for trip ${tripId}`);
+
+    const existingJob = await prisma.aIGenerationJob.findUnique({
+      where: { idempotencyKey },
+      select: { status: true },
+    });
+    if (existingJob?.status === "done") {
+      console.log(`[Worker] Job ${job.id} already completed, skipping`);
+      return;
+    }
 
     const cacheKey = buildCacheKey(userId, input);
 
@@ -158,17 +199,17 @@ const worker = new Worker<JobData>(
       if (cached) {
         console.log(`[Worker] Cache hit for trip ${tripId}`);
         const aiResult = TripResponseSchema.parse(JSON.parse(cached));
-        await saveTripResult(tripId, aiResult);
-        await markJobDone(job.data.idempotencyKey);
+        await saveTripResult(tripId, idempotencyKey, aiResult);
         return;
       }
     }
 
     const aiResult = await generateTrip(input);
 
-    await redis.set(cacheKey, JSON.stringify(aiResult), "EX", 600);
-    await saveTripResult(tripId, aiResult);
-    await markJobDone(job.data.idempotencyKey);
+    await saveTripResult(tripId, idempotencyKey, aiResult);
+    if (!job.data.bypassCache) {
+      await redis.set(cacheKey, JSON.stringify(aiResult), "EX", 600);
+    }
 
     console.log(`[Worker] Completed job ${job.id} for trip ${tripId}`);
   },
@@ -179,13 +220,6 @@ const worker = new Worker<JobData>(
     concurrency: 3,
   }
 );
-
-async function markJobDone(idempotencyKey: string) {
-  await prisma.aIGenerationJob.updateMany({
-    where: { idempotencyKey },
-    data: { status: "done", completedAt: new Date() },
-  });
-}
 
 worker.on("failed", async (job, err) => {
   console.error(`[Worker] Job ${job?.id} failed:`, err.message);
