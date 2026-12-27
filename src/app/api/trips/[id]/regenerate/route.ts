@@ -4,10 +4,11 @@ import { getCurrentUser } from "@/lib/auth/get-current-user";
 import { getTripById } from "@/lib/db/trip.repository";
 import { prisma } from "@/lib/db/prisma";
 import { TripInputSchema } from "@/lib/schemas/trip.schema";
+import { isTripQueueEnabled } from "@/lib/queue/redis-env";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
-const BULLMQ_ENABLED = process.env.REDIS_URL !== undefined && process.env.REDIS_URL !== "";
+const BULLMQ_ENABLED = isTripQueueEnabled();
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   const { id } = await params;

@@ -9,6 +9,7 @@ import { ZodError } from "zod";
 import { TripResponseSchema } from "../src/lib/schemas/trip.schema";
 import type { TripGenerationJobData } from "../src/lib/queue/queue";
 import { buildCacheKey } from "../src/lib/cache-key";
+import { resolveTripRedisUrl } from "../src/lib/queue/redis-env";
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
 
@@ -20,7 +21,7 @@ function getGenAI(): GoogleGenAI {
   return genai;
 }
 
-const redis = new IORedis(process.env.TRIP_REDIS_STORAGE_REDIS_URL ?? "redis://localhost:6379", {
+const redis = new IORedis(resolveTripRedisUrl() ?? "redis://localhost:6379", {
   maxRetriesPerRequest: null,
 });
 
