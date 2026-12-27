@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, RefreshCw, Share2, WifiOff, RefreshCcw } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,9 +11,11 @@ import { EditEventModal } from "@/components/trip/EditEventModal";
 import { RippleButton } from "@/components/ui/RippleButton";
 import { AddFab } from "@/components/ui/AddFab";
 import { TripDetailSkeleton } from "@/components/ui/skeletons";
-import { ArrowLeft, RefreshCw, Share2, WifiOff, RefreshCcw } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { useOfflineSync } from "@/hooks/useOfflineSync";
+import {
+  TRIP_GENERATION_POLL_MS,
+  useTripGenerationSync,
+} from "@/hooks/useTripGenerationSync";
 import { buildTripPatchBody } from "@/lib/trip-patch";
 import { getTrip, patchTrip, regenerateTrip, tripKeys } from "@/lib/api/trips";
 import { createKeyedDebouncer } from "@/lib/debounce";
@@ -59,12 +62,15 @@ export default function TripDetailPage() {
   const localDaysRef = useRef<TripDay[]>([]);
   const tripVersionRef = useRef(1);
   const batchDebouncerRef = useRef(createKeyedDebouncer(800));
+  const pollWhileGeneratingRef = useRef(false);
 
   const { data: trip, isLoading, isError } = useQuery({
     queryKey: tripKeys.detail(id),
     queryFn: () => getTrip<Trip>(id),
     refetchInterval: (query) =>
-      query.state.data?.status === "generating" ? 3000 : false,
+      query.state.data?.status === "generating" && pollWhileGeneratingRef.current
+        ? TRIP_GENERATION_POLL_MS
+        : false,
   });
 
   // Sync server data → local state
@@ -87,28 +93,11 @@ export default function TripDetailPage() {
     trip: trip ?? null,
   });
 
-  // Supabase Realtime: subscribe to trip status changes
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`trip:${id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "trips",
-          filter: `id=eq.${id}`,
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: tripKeys.detail(id) });
-        }
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [id, queryClient]);
+  const { shouldPoll } = useTripGenerationSync({
+    tripId: id,
+    enabled: trip?.status === "generating",
+  });
+  pollWhileGeneratingRef.current = shouldPoll;
 
   useEffect(() => {
     const debouncer = batchDebouncerRef.current;

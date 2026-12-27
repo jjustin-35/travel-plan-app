@@ -120,5 +120,4 @@ create policy "Users can read own trip shares"
   );
 
 -- Enable Realtime for trips table (run after Prisma migrate)
--- alter publication supabase_realtime add table trips;
--- alter publication supabase_realtime add table ai_generation_jobs;
+alter publication supabase_realtime add table trips;
