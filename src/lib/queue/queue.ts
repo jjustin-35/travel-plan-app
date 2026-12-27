@@ -1,11 +1,13 @@
 import { Queue } from "bullmq";
 import IORedis from "ioredis";
+import { resolveTripRedisUrl } from "@/lib/queue/redis-env";
 
 let _connection: IORedis | null = null;
 
 export function getRedisConnection(): IORedis {
   if (!_connection) {
-    _connection = new IORedis(process.env.TRIP_REDIS_STORAGE_REDIS_URL ?? "redis://localhost:6379", {
+    const url = resolveTripRedisUrl() ?? "redis://localhost:6379";
+    _connection = new IORedis(url, {
       maxRetriesPerRequest: null,
     });
   }
@@ -13,7 +15,7 @@ export function getRedisConnection(): IORedis {
 }
 
 function getConnectionOptions() {
-  const url = process.env.TRIP_REDIS_STORAGE_REDIS_URL ?? "redis://localhost:6379";
+  const url = resolveTripRedisUrl() ?? "redis://localhost:6379";
   const parsed = new URL(url);
   return {
     host: parsed.hostname,
